@@ -8,7 +8,7 @@ import { AuthStore } from '../../core/services/auth-store.service';
 import { PermissionStore } from '../../core/services/permission-store.service';
 import { UsersComponent } from './users.component';
 
-describe('Remove User', () => {
+describe('Organization user directory', () => {
   const employee: UserSummary = {
     id: 'employee', fullName: 'Example Employee', email: 'employee@example.test',
     jobTitle: null, departmentId: null, departmentName: null, orgRole: 'TEAM_MEMBER',
@@ -34,6 +34,25 @@ describe('Remove User', () => {
   }
 
   afterEach(() => vi.restoreAllMocks());
+
+  it('offers only assignable roles for invitations and defaults to Team Member', () => {
+    const { fixture, http } = setup();
+    fixture.componentInstance.showInvite.set(true);
+    fixture.detectChanges();
+
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('select[formControlName="orgRole"]');
+    expect(Array.from(select.options, option => option.textContent)).toEqual([
+      'Organization Admin', 'IT Support Admin', 'IT Support Agent', 'Team Member',
+    ]);
+    expect(select.value).toBe('TEAM_MEMBER');
+
+    fixture.componentInstance.inviteForm.patchValue({
+      fullName: 'Example Employee', email: 'employee@example.test', orgRole: 'PROJECT_MANAGER',
+    });
+    fixture.componentInstance.invite();
+    http.expectNone('/api/v1/invitations');
+    http.verify();
+  });
 
   it('confirms deactivation, refreshes the directory and reports success after the response', () => {
     const { fixture, http } = setup();
@@ -99,6 +118,40 @@ describe('Remove User', () => {
     ]);
     expect(fixture.nativeElement.querySelectorAll('details button:disabled').length).toBe(3);
     expect(fixture.nativeElement.textContent).toContain('You cannot remove your own account.');
+    http.verify();
+  });
+});
+
+describe('Change organization role', () => {
+  it('shows the legacy role in the summary and requires an explicit replacement', () => {
+    TestBed.configureTestingModule({ providers: [
+      provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+      { provide: ActivatedRoute, useValue: { snapshot: {
+        paramMap: { get: () => 'employee' }, queryParamMap: { get: () => 'edit' },
+      } } },
+      { provide: AuthStore, useValue: { session: () => ({ userId: 'admin', orgRole: 'ORG_ADMIN' }) } },
+      { provide: PermissionStore, useValue: { hasOrganizationPermission: () => true } },
+    ] });
+    const fixture = TestBed.createComponent(UsersComponent);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    http.expectOne('/api/v1/departments').flush({ data: [] });
+    http.expectOne('/api/v1/users/employee').flush({ data: {
+      id: 'employee', fullName: 'Example Employee', email: 'employee@example.test',
+      status: 'ACTIVE', orgRole: 'PROJECT_MANAGER', teams: [], projects: [],
+    } });
+    http.expectOne('/api/v1/invitations/users/employee/resendable').flush({ data: null });
+    fixture.detectChanges();
+
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('.role-form select');
+    expect(fixture.nativeElement.querySelector('.summary').textContent).toContain('Project Manager');
+    expect(select.value).toBe('');
+    expect(Array.from(select.options, option => option.value)).not.toContain('PROJECT_MANAGER');
+    expect(fixture.nativeElement.querySelector('.role-form button').disabled).toBe(true);
+
+    fixture.componentInstance.roleForm.controls.orgRole.setValue('PROJECT_MANAGER');
+    fixture.componentInstance.saveRole();
+    http.expectNone('/api/v1/access-control/users/employee/organization-role');
     http.verify();
   });
 });

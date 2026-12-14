@@ -4,7 +4,7 @@ import { FormBuilder, ReactiveFormsModule, ValidationErrors, ValidatorFn, Valida
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { Department } from '../../core/models/department.model';
-import { ProjectDetail, TicketPriority, UpdateProjectRequest } from '../../core/models/project.model';
+import { ProjectDetail, ProjectVisibility, TicketPriority, UpdateProjectRequest } from '../../core/models/project.model';
 import { DepartmentService, ProjectService, UserService } from '../../core/services/api-services';
 
 interface UserOption { id: string; fullName: string; email: string; status: string; }
@@ -28,12 +28,13 @@ const dateRangeValidator: ValidatorFn = control => {
           <label>Project key<input [value]="current.projectKey" disabled></label>
           <label>Department<select formControlName="departmentId"><option value="">No department</option>@for(department of departments();track department.id){<option [value]="department.id">{{department.name}}</option>}</select></label>
           <label>Project lead<select formControlName="leadUserId"><option value="">Select active lead</option>@for(user of activeUsers();track user.id){<option [value]="user.id">{{user.fullName}} · {{user.email}}</option>}</select></label>
+          <label>Project visibility<select formControlName="visibility"><option value="PRIVATE">Private</option><option value="ORG_VISIBLE">Organization Visible</option></select></label>
           <label>Default ticket priority<select formControlName="defaultPriority"><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select></label>
           <label>Start date<input type="date" formControlName="startDate"></label>
           <label>Target end date<input type="date" formControlName="targetEndDate"></label>
           <label class="wide">Description<textarea formControlName="description" maxlength="1000" rows="4"></textarea></label>
         </div>@if(form.hasError('invalidDateRange')){<p class="field-error">Target end date must be on or after the start date.</p>}<div class="actions"><button class="primary" type="submit" [disabled]="form.invalid || saving()">{{saving()?'Saving...':'Save settings'}}</button></div></form>
-        <p class="info">Project key is immutable after creation. The current backend update DTO does not expose project type or visibility.</p></section>
+        <p class="info">Project key and project type are set during creation.</p></section>
       }
     </section>`,
   styles: [`
@@ -57,6 +58,7 @@ export class ProjectSettingsComponent implements OnInit {
       description: ['', Validators.maxLength(1000)],
       departmentId: [''],
       leadUserId: ['', Validators.required],
+      visibility: ['PRIVATE' as ProjectVisibility, Validators.required],
       defaultPriority: ['MEDIUM' as TicketPriority, Validators.required],
       startDate: [''],
       targetEndDate: [''],
@@ -65,11 +67,14 @@ export class ProjectSettingsComponent implements OnInit {
 
   ngOnInit(): void {
     this.projects.getProject(this.projectId).subscribe({
-      next: response => { const project = response.data; this.project.set(project); this.form.patchValue({ name: project.name, description: project.description || '', departmentId: project.departmentId || '', leadUserId: project.leadUserId, defaultPriority: project.defaultPriority, startDate: project.startDate || '', targetEndDate: project.targetEndDate || '' }); },
+      next: response => { const project = response.data; this.project.set(project); this.form.patchValue({ name: project.name, description: project.description || '', departmentId: project.departmentId || '', leadUserId: project.leadUserId, visibility: project.visibility, defaultPriority: project.defaultPriority, startDate: project.startDate || '', targetEndDate: project.targetEndDate || '' }); },
       error: error => this.error.set(error?.error?.message || 'Unable to load project settings.'),
     });
     this.departmentsApi.getDepartments().subscribe({ next: response => this.departments.set(response.data || []) });
-    this.usersApi.getUsers({ status: 'ACTIVE', size: 100, sort: 'fullName,asc' }).subscribe({ next: response => this.activeUsers.set(response.data?.content || []) });
+    this.usersApi.getActiveUsers().subscribe({
+      next: users => this.activeUsers.set(users),
+      error: error => this.error.set(error?.error?.message || 'Unable to load active organization users.'),
+    });
   }
 
   save(): void {

@@ -15,7 +15,7 @@ export const routes: Routes = [
       { path: 'my-work', loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent) },
       { path: 'projects', canActivate: [projectsGuard], loadComponent: () => import('./features/shared/workspace-list.component').then(m => m.WorkspaceListComponent), data: { title: 'Projects' } },
       { path: 'projects/create', canActivate: [projectCreateGuard], loadComponent: () => import('./features/projects/project-create.component').then(m => m.ProjectCreateComponent) },
-      { path: 'projects/:projectId', canActivate: [projectPermissionGuard('PROJECT_VIEW')], loadComponent: () => import('./features/projects/project-detail.component').then(m => m.ProjectDetailComponent) },
+      { path: 'projects/:projectId', canActivate: [projectsGuard], loadComponent: () => import('./features/projects/project-detail.component').then(m => m.ProjectDetailComponent) },
       { path: 'projects/:projectId/settings', canActivate: [projectPermissionGuard('PROJECT_EDIT_SETTINGS')], loadComponent: () => import('./features/projects/project-settings.component').then(m => m.ProjectSettingsComponent) },
       { path: 'projects/:projectId/members', canActivate: [projectPermissionGuard('PROJECT_MANAGE_MEMBERS')], loadComponent: () => import('./features/projects/project-detail.component').then(m => m.ProjectDetailComponent), data: { tab: 'Members' } },
       { path: 'projects/:projectId/board', canActivate: [projectPermissionGuard('PROJECT_VIEW', 'TICKET_VIEW')], loadComponent: () => import('./features/projects/project-detail.component').then(m => m.ProjectDetailComponent), data: { tab: 'Board' } },

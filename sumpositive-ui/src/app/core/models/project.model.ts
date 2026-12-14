@@ -1,3 +1,20 @@
+export type ProjectType = 'SOFTWARE_DEVELOPMENT' | 'INTERNAL_OPERATIONS' | 'GENERAL';
+export type ProjectVisibility = 'PRIVATE' | 'ORG_VISIBLE';
+export const projectTypes: ReadonlyArray<{ value: ProjectType; label: string }> = [
+  { value: 'SOFTWARE_DEVELOPMENT', label: 'Software Development' },
+  { value: 'INTERNAL_OPERATIONS', label: 'Internal Operations' },
+  { value: 'GENERAL', label: 'General' },
+];
+
+export function projectRoleLabel(role: ProjectRole): string {
+  switch (role) {
+    case 'QA_ENGINEER': return 'QA Engineer / Tester';
+    case 'DEVOPS_ENGINEER': return 'DevOps Engineer';
+    case 'UI_UX_DESIGNER': return 'UI/UX Designer';
+    default: return role.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, char => char.toUpperCase());
+  }
+}
+
 export type TicketPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 export type ProjectStatus = 'PLANNING' | 'ACTIVE' | 'ON_HOLD' | 'COMPLETED' | 'ARCHIVED';
 export type ProjectRole = 'PROJECT_ADMIN' | 'PROJECT_MANAGER' | 'SCRUM_MASTER' | 'PRODUCT_OWNER' | 'BUSINESS_ANALYST' | 'TECHNICAL_LEAD' | 'DEVELOPER' | 'QA_ENGINEER' | 'DEVOPS_ENGINEER' | 'RELEASE_MANAGER' | 'UI_UX_DESIGNER' | 'TECHNICAL_REVIEWER' | 'VIEWER' | 'STAKEHOLDER';
@@ -7,7 +24,7 @@ export interface ProjectTemplate {
   templateCode: string;
   name: string;
   description: string;
-  projectType: 'SOFTWARE_DEVELOPMENT' | 'INTERNAL_OPERATIONS' | 'GENERAL';
+  projectType: ProjectType;
   active: boolean;
   defaultRoles: ProjectRole[];
   supportedTicketTypes: string[];
@@ -20,6 +37,9 @@ export interface ProjectCard {
   projectKey: string;
   description: string | null;
   status: ProjectStatus;
+  projectType: ProjectType;
+  visibility: ProjectVisibility;
+  projectAdminNames?: string[];
   defaultPriority: TicketPriority;
   departmentId: string | null;
   departmentName: string | null;
@@ -56,6 +76,8 @@ export interface CreateProjectRequest {
   description?: string;
   departmentId?: string;
   templateId?: string;
+  projectType: ProjectType;
+  visibility: ProjectVisibility;
   leadUserId: string;
   defaultPriority: TicketPriority;
   startDate?: string;
@@ -65,6 +87,7 @@ export interface CreateProjectRequest {
 
 export interface UpdateProjectRequest {
   name: string;
+  visibility?: ProjectVisibility;
   description?: string;
   departmentId?: string;
   leadUserId: string;

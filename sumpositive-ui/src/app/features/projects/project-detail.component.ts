@@ -5,8 +5,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuditLog } from '../../core/models/audit.model';
 import { ProjectAnalytics } from '../../core/models/dashboard.model';
-import { ProjectDetail, ProjectMember, ProjectRole } from '../../core/models/project.model';
-import { AuditService, DashboardService, ProjectMemberService, ProjectService, TicketService, UserService } from '../../core/services/api-services';
+import { ProjectDetail, ProjectMember, ProjectRole, projectRoleLabel } from '../../core/models/project.model';
+import { AuditService, DashboardService, PlatformService, ProjectMemberService, ProjectService, TicketService, UserService } from '../../core/services/api-services';
 import { PermissionStore } from '../../core/services/permission-store.service';
 
 interface TicketRow { id: string; ticketKey: string; title: string; status: string; priority: string; assignee?: { fullName: string }; dueDate?: string; }
@@ -59,8 +59,8 @@ interface UserOption { id: string; fullName: string; email: string; status: stri
       }
       @if(tab()==='Members'){
         <section class="panel"><div class="panel-heading"><h2>Project members</h2><span>{{members().length}} members</span></div>
-          @if(canAssignRoles()){<form class="add-member" (submit)="$event.preventDefault();addMember()"><label>Active organization member<select [value]="newMemberId()" (change)="newMemberId.set($any($event.target).value)"><option value="">Select member</option>@for(user of availableUsers();track user.id){<option [value]="user.id">{{user.fullName}} · {{user.email}}</option>}</select></label><label>Project role<select [value]="newMemberRole()" (change)="newMemberRole.set($any($event.target).value)">@for(role of projectRoles;track role){<option [value]="role">{{roleLabel(role)}}</option>}</select></label><button class="primary" type="submit" [disabled]="!newMemberId() || saving()">Add member</button></form>}
-          <div class="member-list">@for(member of members();track member.userId){<article class="member-row"><div><strong>{{member.fullName}}</strong><small>{{member.email}}</small></div>@if(canAssignRoles()){<select [value]="member.projectRole" (change)="updateMemberRole(member,$event)" [disabled]="saving()"><option [value]="member.projectRole">{{roleLabel(member.projectRole)}}</option>@for(role of projectRoles;track role){@if(role!==member.projectRole){<option [value]="role">{{roleLabel(role)}}</option>}}</select>}@else{<span>{{roleLabel(member.projectRole)}}</span>}@if(member.projectLead){<span class="lead">Project lead</span>}@if(canManageMembers() && !member.projectLead){<button class="remove" type="button" (click)="removeMember(member)">Remove</button>}</article>}@empty{<p class="empty">No project members loaded.</p>}</div>
+          @if(canAssignRoles()){<form class="add-member" (submit)="$event.preventDefault();addMember()"><label>Active organization member<select [value]="newMemberId()" (change)="newMemberId.set($any($event.target).value)"><option value="">Select member</option>@for(user of availableUsers();track user.id){<option [value]="user.id">{{user.fullName}} · {{user.email}}</option>}</select></label><label>Project role<select [value]="newMemberRole()" (change)="newMemberRole.set($any($event.target).value)"><option value="">Select role</option>@for(role of projectRoles();track role){<option [value]="role">{{roleLabel(role)}}</option>}</select></label><button class="primary" type="submit" [disabled]="!newMemberId() || !newMemberRole() || saving()">Add member</button></form>}
+          <div class="member-list">@for(member of members();track member.userId){<article class="member-row"><div><strong>{{member.fullName}}</strong><small>{{member.email}}</small></div>@if(canAssignRoles()){<select [value]="member.projectRole" (change)="updateMemberRole(member,$event)" [disabled]="saving()"><option [value]="member.projectRole">{{roleLabel(member.projectRole)}}</option>@for(role of projectRoles();track role){@if(role!==member.projectRole){<option [value]="role">{{roleLabel(role)}}</option>}}</select>}@else{<span>{{roleLabel(member.projectRole)}}</span>}@if(member.projectLead){<span class="lead">Project lead</span>}@if(canManageMembers() && !member.projectLead){<button class="remove" type="button" (click)="removeMember(member)">Remove</button>}</article>}@empty{<p class="empty">No project members loaded.</p>}</div>
         </section>
       }
       @if(tab()==='Activity'){<section class="panel"><h2>Project activity</h2>@for(activity of activities();track activity.id){<article class="activity-row"><div><strong>{{activity.actor?.fullName||'System'}}</strong><span>{{activity.summary||activity.action||'Project activity'}}</span></div><time>{{activity.createdAt|date:'medium'}}</time></article>}@empty{<p class="empty">No project activity is available.</p>}</section>}
@@ -84,19 +84,20 @@ export class ProjectDetailComponent implements OnInit {
   analyticsFrom = '';
   analyticsTo = '';
   readonly newMemberId = signal('');
-  readonly newMemberRole = signal<ProjectRole>('DEVELOPER');
+  readonly newMemberRole = signal<ProjectRole | ''>('');
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
   readonly boardStatuses = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'IN_REVIEW', 'RESOLVED', 'CLOSED'];
-  readonly projectRoles: ProjectRole[] = ['PROJECT_ADMIN', 'PROJECT_MANAGER', 'SCRUM_MASTER', 'PRODUCT_OWNER', 'BUSINESS_ANALYST', 'TECHNICAL_LEAD', 'DEVELOPER', 'QA_ENGINEER', 'DEVOPS_ENGINEER', 'RELEASE_MANAGER', 'UI_UX_DESIGNER', 'TECHNICAL_REVIEWER', 'VIEWER', 'STAKEHOLDER'];
+  readonly projectRoles = signal<ProjectRole[]>([]);
 
   constructor(
     route: ActivatedRoute,
     private projects: ProjectService,
     private ticketService: TicketService,
     private memberService: ProjectMemberService,
+    private platform: PlatformService,
     private userService: UserService,
     private audit: AuditService,
     private dashboard: DashboardService,
@@ -113,7 +114,13 @@ export class ProjectDetailComponent implements OnInit {
       this.loadTickets();
       if (this.tab() === 'Overview') this.loadAnalytics();
     }
-    if (this.tab() === 'Members') this.loadMembers();
+    if (this.tab() === 'Members') {
+      this.loadMembers();
+      if (this.canAssignRoles()) this.platform.getTemplate('SOFTWARE_DEVELOPMENT').subscribe({
+        next: ({ data }) => this.projectRoles.set(data.defaultRoles),
+        error: error => this.error.set(error?.error?.message || 'Unable to load project roles.'),
+      });
+    }
     if (this.tab() === 'Activity') this.loadActivity();
   }
 
@@ -142,7 +149,7 @@ export class ProjectDetailComponent implements OnInit {
   }
   ticketsFor(status: string): TicketRow[] { return this.tickets().filter(ticket => ticket.status === status); }
   statusLabel(status: string): string { return status.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, char => char.toUpperCase()); }
-  roleLabel(role: string): string { return role.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, char => char.toUpperCase()); }
+  readonly roleLabel = projectRoleLabel;
 
   canViewTickets(): boolean { return this.permission.hasProjectPermission(this.projectId, 'TICKET_VIEW'); }
   canViewActivity(): boolean { return this.permission.hasProjectPermission(this.projectId, 'PROJECT_VIEW'); }
@@ -179,8 +186,8 @@ export class ProjectDetailComponent implements OnInit {
 
   private loadEligibleUsers(): void {
     if (!this.canManageMembers()) return;
-    this.userService.getUsers({ status: 'ACTIVE', size: 100, sort: 'fullName,asc' }).subscribe({
-      next: response => this.activeUsers.set(response.data?.content || []),
+    this.userService.getActiveUsers().subscribe({
+      next: users => this.activeUsers.set(users),
       error: error => this.error.set(error?.error?.message || 'Unable to load eligible users.'),
     });
   }
@@ -192,9 +199,10 @@ export class ProjectDetailComponent implements OnInit {
 
   addMember(): void {
     const userId = this.newMemberId();
-    if (!this.canAssignRoles() || !userId || this.saving()) return;
+    const projectRole = this.newMemberRole();
+    if (!this.canAssignRoles() || !userId || !projectRole || !this.projectRoles().includes(projectRole) || this.saving()) return;
     this.saving.set(true);
-    this.memberService.addMember(this.projectId, { userId, projectRole: this.newMemberRole() }).pipe(finalize(() => this.saving.set(false))).subscribe({
+    this.memberService.addMember(this.projectId, { userId, projectRole }).pipe(finalize(() => this.saving.set(false))).subscribe({
       next: () => { this.newMemberId.set(''); this.loadMembers(); this.notice.set('Project member added.'); },
       error: error => this.error.set(error?.error?.message || 'Unable to add this project member.'),
     });
@@ -202,7 +210,7 @@ export class ProjectDetailComponent implements OnInit {
 
   updateMemberRole(member: ProjectMember, event: Event): void {
     const projectRole = (event.target as HTMLSelectElement).value as ProjectRole;
-    if (!this.canAssignRoles() || projectRole === member.projectRole || this.saving()) return;
+    if (!this.canAssignRoles() || !this.projectRoles().includes(projectRole) || projectRole === member.projectRole || this.saving()) return;
     this.saving.set(true);
     this.memberService.updateRole(this.projectId, member.userId, { projectRole }).pipe(finalize(() => this.saving.set(false))).subscribe({
       next: () => { this.notice.set('Project role updated.'); this.loadMembers(); },

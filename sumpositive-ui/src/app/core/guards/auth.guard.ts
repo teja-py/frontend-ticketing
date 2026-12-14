@@ -34,13 +34,13 @@ export const temporaryPasswordGuard: CanActivateFn = () => {
   );
 };
 
-function authorize(check: (permissions: PermissionStore) => boolean): ReturnType<CanActivateFn> {
+function authorize(check: (permissions: PermissionStore) => boolean, refresh = false): ReturnType<CanActivateFn> {
   const auth = inject(AuthStore);
   const permissions = inject(PermissionStore);
   const router = inject(Router);
   if (!auth.isAuthenticated()) return router.createUrlTree(['/login']);
   const denied = router.createUrlTree(['/access-denied']);
-  return permissions.ensureLoaded().pipe(
+  return (refresh ? permissions.reload() : permissions.ensureLoaded()).pipe(
     map(() => check(permissions) || denied),
     catchError(() => of(denied)),
   );
@@ -50,7 +50,7 @@ export const platformAdminGuard: CanActivateFn = () => authorize(store => store.
 export const platformPermissionGuard = (...required: string[]): CanActivateFn =>
   () => authorize(store => required.some(permission => store.hasPlatformPermission(permission)));
 export const projectsGuard: CanActivateFn = () => authorize(store => store.canAccessProjects());
-export const projectCreateGuard: CanActivateFn = () => authorize(store => store.canCreateProject());
+export const projectCreateGuard: CanActivateFn = () => authorize(store => store.canCreateProject(), true);
 export const supportAccessGuard: CanActivateFn = () => authorize(store => store.canAccessSupport());
 export const ticketWorkspaceGuard: CanActivateFn = () => authorize(store => store.hasAnyProjectPermission('TICKET_VIEW'));
 

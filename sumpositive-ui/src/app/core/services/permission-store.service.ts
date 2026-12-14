@@ -47,12 +47,12 @@ export class PermissionStore {
   }
 
   canCreateProject(): boolean {
-    return this.hasOrganizationPermission('ORG_CREATE_PROJECT') &&
-      Object.entries(this.projectRoles()).some(([id, project]) => project.projectId === id && project.projectRole === 'PROJECT_ADMIN');
+    return this.effective()?.organizationRole === 'ORG_ADMIN' && this.hasOrganizationPermission('ORG_CREATE_PROJECT');
   }
 
   canAccessProjects(): boolean {
-    return this.canCreateProject() || this.hasAnyProjectPermission('PROJECT_VIEW');
+    const effective = this.effective();
+    return !!effective?.organizationId && !effective.platformSuperAdmin;
   }
 
   canAccessSupport(): boolean {

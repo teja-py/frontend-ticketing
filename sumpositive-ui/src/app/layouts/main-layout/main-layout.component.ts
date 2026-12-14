@@ -22,8 +22,8 @@ import { PermissionStore } from '../../core/services/permission-store.service';
           } @else {
             <b>Workspace</b>
             <a routerLink="/my-work" routerLinkActive="active" ariaCurrentWhenActive="page"><span class="nav-icon" aria-hidden="true">◷</span>My work</a>
-            @if (permissions.canAccessProjects()) { <a routerLink="/projects" routerLinkActive="active" ariaCurrentWhenActive="page"><span class="nav-icon" aria-hidden="true">▦</span>Projects</a> }
-            @if (permissions.hasAnyProjectPermission('TICKET_VIEW')) { <a routerLink="/tickets" routerLinkActive="active" ariaCurrentWhenActive="page"><span class="nav-icon" aria-hidden="true">▤</span>Tickets</a> }
+            @if (!isOrganizationAdmin() && permissions.hasAnyProjectPermission('PROJECT_VIEW')) { <a routerLink="/projects" routerLinkActive="active" ariaCurrentWhenActive="page"><span class="nav-icon" aria-hidden="true">▦</span>Projects</a> }
+            @if (!isOrganizationAdmin() && permissions.hasAnyProjectPermission('TICKET_VIEW')) { <a routerLink="/tickets" routerLinkActive="active" ariaCurrentWhenActive="page"><span class="nav-icon" aria-hidden="true">▤</span>Tickets</a> }
             @if (permissions.canAccessSupport()) { <a routerLink="/it-support" routerLinkActive="active" ariaCurrentWhenActive="page"><span class="nav-icon" aria-hidden="true">✳</span>IT Support</a> }
           }
           @if (!isPlatformAdmin() && permissions.hasAdministrationAccess()) {
@@ -32,6 +32,7 @@ import { PermissionStore } from '../../core/services/permission-store.service';
             @if (permissions.hasOrganizationPermission('ORG_MANAGE_TEAMS')) { <a routerLink="/teams" routerLinkActive="active" ariaCurrentWhenActive="page"><span class="nav-icon" aria-hidden="true">♧</span>Teams</a> }
             @if (permissions.hasOrganizationPermission('ORG_MANAGE_USERS') || permissions.hasOrganizationPermission('ORG_MANAGE_ROLES')) { <a routerLink="/users" routerLinkActive="active" ariaCurrentWhenActive="page"><span class="nav-icon" aria-hidden="true">♙</span>Users</a> }
             @if (permissions.hasOrganizationPermission('ORG_MANAGE_ROLES')) { <a routerLink="/roles" routerLinkActive="active" ariaCurrentWhenActive="page"><span class="nav-icon" aria-hidden="true">⬡</span>Roles & permissions</a> }
+            @if (isOrganizationAdmin()) { <a routerLink="/projects" routerLinkActive="active" ariaCurrentWhenActive="page"><span class="nav-icon" aria-hidden="true">&#9638;</span>Projects</a> }
             @if (permissions.hasOrganizationPermission('ORG_VIEW_AUDIT_LOG')) { <a routerLink="/activity" routerLinkActive="active" ariaCurrentWhenActive="page"><span class="nav-icon" aria-hidden="true">◷</span>Activity & audit</a> }
             @if (permissions.hasOrganizationPermission('ORG_EDIT_SETTINGS')) { <a routerLink="/organization" routerLinkActive="active" ariaCurrentWhenActive="page"><span class="nav-icon" aria-hidden="true">⚙</span>Organization</a> }
           }
@@ -57,6 +58,7 @@ export class MainLayoutComponent {
   constructor(readonly auth: AuthStore, readonly permissions: PermissionStore, private router: Router) {}
   initials(): string { const name = this.auth.session()?.fullName ?? 'User'; return name.split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase(); }
   headerRole(): string { const roles = Object.values(this.permissions.projectRoles()); return roles[0]?.projectRole || this.auth.session()?.orgRole || 'User'; }
+  isOrganizationAdmin(): boolean { return this.permissions.effective()?.organizationRole === 'ORG_ADMIN'; }
   isPlatformAdmin(): boolean { return this.permissions.platformSuperAdmin(); }
   logout(): void { this.permissions.clear(); this.auth.clearSession(); void this.router.navigate(['/login']); }
 }

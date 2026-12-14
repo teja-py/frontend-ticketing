@@ -1,6 +1,6 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize, switchMap, tap } from 'rxjs';
 import { Team } from '../../core/models/team.model';
@@ -11,6 +11,9 @@ import { AuthStore } from '../../core/services/auth-store.service';
 import { PermissionStore } from '../../core/services/permission-store.service';
 
 const organizationRoles: OrganizationRole[] = ['ORG_ADMIN', 'IT_SUPPORT_ADMIN', 'IT_SUPPORT_AGENT', 'PROJECT_MANAGER', 'TEAM_MEMBER'];
+const assignableOrganizationRoles = organizationRoles.filter(role => role !== 'PROJECT_MANAGER');
+const assignableOrganizationRole = (control: AbstractControl) =>
+  assignableOrganizationRoles.some(role => role === control.value) ? null : { organizationRole: true };
 const userStatuses: UserStatus[] = ['ACTIVE', 'DEACTIVATED'];
 
 @Component({
@@ -25,7 +28,7 @@ const userStatuses: UserStatus[] = ['ACTIVE', 'DEACTIVATED'];
       @if (!userId) {
         @if (stats(); as counts) { <div class="stats"><article><span>Active</span><strong>{{counts.activeUsers}}</strong></article><article><span>Pending invites</span><strong>{{counts.pendingInvites}}</strong></article><article><span>Deactivated</span><strong>{{counts.deactivatedUsers}}</strong></article><article><span>Organization admins</span><strong>{{counts.orgAdmins}}</strong></article></div> }
         @if (showInvite() && canManageUsers()) {
-          <form class="form-panel" [formGroup]="inviteForm" (ngSubmit)="invite()"><h2>Invite organization user</h2><p class="muted">The backend creates an active account, generates temporary credentials, and emails them. No password is entered or shown here.</p><div class="fields"><label>Full name<input formControlName="fullName" maxlength="100"></label><label>Email<input type="email" formControlName="email" autocomplete="email"></label><label>Organization role<select formControlName="orgRole">@for(role of roles;track role){<option [value]="role">{{roleLabel(role)}}</option>}</select></label><label>Department<select formControlName="departmentId"><option value="">No department</option>@for(dept of departments();track dept.id){<option [value]="dept.id">{{dept.name}}</option>}</select></label><label class="wide">Job title<input formControlName="jobTitle" maxlength="100"></label></div><div class="actions"><button class="secondary" type="button" (click)="showInvite.set(false)">Cancel</button><button class="primary" type="submit" [disabled]="inviteForm.invalid || saving()">{{saving()?'Sending...':'Invite user'}}</button></div></form>
+          <form class="form-panel" [formGroup]="inviteForm" (ngSubmit)="invite()"><h2>Invite organization user</h2><p class="muted">The backend creates an active account, generates temporary credentials, and emails them. No password is entered or shown here.</p><div class="fields"><label>Full name<input formControlName="fullName" maxlength="100"></label><label>Email<input type="email" formControlName="email" autocomplete="email"></label><label>Organization role<select formControlName="orgRole">@for(role of assignableRoles;track role){<option [value]="role">{{roleLabel(role)}}</option>}</select></label><label>Department<select formControlName="departmentId"><option value="">No department</option>@for(dept of departments();track dept.id){<option [value]="dept.id">{{dept.name}}</option>}</select></label><label class="wide">Job title<input formControlName="jobTitle" maxlength="100"></label></div><div class="actions"><button class="secondary" type="button" (click)="showInvite.set(false)">Cancel</button><button class="primary" type="submit" [disabled]="inviteForm.invalid || saving()">{{saving()?'Sending...':'Invite user'}}</button></div></form>
         }
         <div class="toolbar"><input [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Search name or email"><select [value]="statusFilter()" (change)="statusFilter.set($any($event.target).value)"><option value="">All statuses</option><option>ACTIVE</option><option>INVITED</option><option>DEACTIVATED</option></select><select [value]="roleFilter()" (change)="roleFilter.set($any($event.target).value)"><option value="">All roles</option>@for(role of roles;track role){<option [value]="role">{{roleLabel(role)}}</option>}</select><button class="secondary" type="button" (click)="loadUsers()">Apply</button></div>
         <section class="table-panel">
@@ -60,7 +63,7 @@ const userStatuses: UserStatus[] = ['ACTIVE', 'DEACTIVATED'];
         <section class="detail">
           <div class="summary"><div><span>Email</span><strong>{{current.email}}</strong></div><div><span>Organization role</span><strong>{{current.orgRole ? roleLabel(current.orgRole) : 'Unassigned'}}</strong></div><div><span>Status</span><strong>{{current.status}}</strong></div><div><span>Department</span><strong>{{current.departmentName || 'None'}}</strong></div></div>
           @if(canManageUsers() && (!section || section === "edit")){<form [formGroup]="profileForm" (ngSubmit)="saveProfile()"><h2>Profile details</h2><div class="fields"><label>Full name<input formControlName="fullName" maxlength="100"></label><label>Department<select formControlName="departmentId"><option value="">No department</option>@for(dept of departments();track dept.id){<option [value]="dept.id">{{dept.name}}</option>}</select></label><label>Job title<input formControlName="jobTitle" maxlength="100"></label><label>Phone number<input formControlName="phoneNumber" maxlength="30"></label></div><div class="actions"><button class="primary" type="submit" [disabled]="profileForm.invalid || saving()">Save profile</button></div></form>}
-          @if(canManageRoles()){<form class="role-form" [formGroup]="roleForm" (ngSubmit)="saveRole()"><h2>Organization role</h2><label>Assigned role<select formControlName="orgRole">@for(role of roles;track role){<option [value]="role">{{roleLabel(role)}}</option>}</select></label><button class="secondary" type="submit" [disabled]="roleForm.invalid || saving()">Update role</button></form>}
+          @if(canManageRoles()){<form class="role-form" [formGroup]="roleForm" (ngSubmit)="saveRole()"><h2>Organization role</h2><label>Assigned role<select formControlName="orgRole"><option value="" disabled>Select an organization role</option>@for(role of assignableRoles;track role){<option [value]="role">{{roleLabel(role)}}</option>}</select></label><button class="secondary" type="submit" [disabled]="roleForm.invalid || saving()">Update role</button></form>}
           @if (canManageUsers()) {
             <div class="status-actions">
               <h2>Account access</h2>
@@ -126,6 +129,7 @@ const userStatuses: UserStatus[] = ['ACTIVE', 'DEACTIVATED'];
 })
 export class UsersComponent implements OnInit {
   readonly roles = organizationRoles;
+  readonly assignableRoles = assignableOrganizationRoles;
   readonly statuses = userStatuses;
   readonly users = signal<UserSummary[]>([]);
   readonly stats = signal<UserDirectoryStats | null>(null);
@@ -165,7 +169,7 @@ export class UsersComponent implements OnInit {
     this.inviteForm = fb.nonNullable.group({
       fullName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
       email: ['', [Validators.required, Validators.email]],
-      orgRole: ['TEAM_MEMBER' as OrganizationRole, Validators.required],
+      orgRole: ['TEAM_MEMBER' as OrganizationRole, assignableOrganizationRole],
       departmentId: [''],
       jobTitle: ['', Validators.maxLength(100)],
     });
@@ -175,7 +179,7 @@ export class UsersComponent implements OnInit {
       jobTitle: ['', Validators.maxLength(100)],
       phoneNumber: ['', Validators.maxLength(30)],
     });
-    this.roleForm = fb.nonNullable.group({ orgRole: ['TEAM_MEMBER' as OrganizationRole, Validators.required] });
+    this.roleForm = fb.nonNullable.group({ orgRole: ['' as OrganizationRole | '', assignableOrganizationRole] });
   }
 
   ngOnInit(): void {
@@ -196,7 +200,12 @@ export class UsersComponent implements OnInit {
   canManageTeams(): boolean { return this.permissions.hasOrganizationPermission("ORG_MANAGE_TEAMS"); }
   canManageUsers(): boolean { return this.permissions.hasOrganizationPermission('ORG_MANAGE_USERS'); }
   canManageRoles(): boolean { return this.permissions.hasOrganizationPermission('ORG_MANAGE_ROLES'); }
-  roleLabel(role: string): string { return role.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, char => char.toUpperCase()); }
+  roleLabel(role: string): string {
+    if (role === 'ORG_ADMIN') return 'Organization Admin';
+    if (role === 'IT_SUPPORT_ADMIN') return 'IT Support Admin';
+    if (role === 'IT_SUPPORT_AGENT') return 'IT Support Agent';
+    return role.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, char => char.toUpperCase());
+  }
 
   canAccessRemoval(): boolean {
     return this.auth.session()?.orgRole === 'ORG_ADMIN' && this.canManageUsers();
@@ -299,7 +308,7 @@ export class UsersComponent implements OnInit {
         this.user.set(user);
         this.loadResendableInvitation();
         this.profileForm.patchValue({ fullName: user.fullName, departmentId: user.departmentId || '', jobTitle: user.jobTitle || '', phoneNumber: user.phoneNumber || '' });
-        if (user.orgRole) this.roleForm.patchValue({ orgRole: user.orgRole });
+        this.roleForm.reset({ orgRole: user.orgRole && this.assignableRoles.some(role => role === user.orgRole) ? user.orgRole : '' });
       },
       error: error => this.error.set(error?.error?.message || 'Unable to load user details.'),
     });
@@ -400,7 +409,7 @@ export class UsersComponent implements OnInit {
 
   saveRole(): void {
     const orgRole = this.roleForm.controls.orgRole.value;
-    if (!this.canManageRoles() || !this.userId || this.saving()) return;
+    if (!this.canManageRoles() || !this.userId || !orgRole || this.roleForm.invalid || this.saving()) return;
     this.saving.set(true);
     this.error.set('');
     this.accessControl.assignOrgRole(this.userId, { orgRole }).pipe(finalize(() => this.saving.set(false))).subscribe({

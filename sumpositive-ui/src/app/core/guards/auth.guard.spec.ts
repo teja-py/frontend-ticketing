@@ -8,6 +8,7 @@ import { vi } from 'vitest';
 import { EffectivePermissions } from '../models/access-control.model';
 import { AuthResponse } from '../models/auth.model';
 import { AuthStore } from '../services/auth-store.service';
+import { PermissionStore } from '../services/permission-store.service';
 import { projectCreateGuard, projectPermissionGuard, ticketCreateGuard } from './auth.guard';
 
 @Component({ template: '' })
@@ -56,16 +57,31 @@ describe('workspace permission guards', () => {
 
   afterEach(() => TestBed.inject(AuthStore).clearSession());
 
-  it('restores effective grants on direct navigation and admits an authorized Project Admin', async () => {
+  it('restores effective grants on direct navigation and admits an authorized Organization Admin', async () => {
     expect(await navigate('/projects/create')).toBe('/projects/create');
   });
 
-  it('denies an Organization Admin without a Project Admin assignment', async () => {
-    expect(await navigate('/projects/create', { projectRoles: {} })).toBe('/access-denied');
+  it('allows an Organization Admin to create the first project', async () => {
+    expect(await navigate('/projects/create', { projectRoles: {} })).toBe('/projects/create');
+  });
+
+  it('refreshes a cached creation grant before opening the Create Project page', async () => {
+    TestBed.inject(PermissionStore).ensureLoaded().subscribe();
+    TestBed.inject(HttpTestingController).expectOne('/api/v1/access-control/users/user/effective-permissions').flush({
+      data: {
+        userId: 'user', organizationId: 'org', organizationRole: 'ORG_ADMIN',
+        organizationPermissions: ['ORG_CREATE_PROJECT'], platformSuperAdmin: false, projectRoles: {},
+      },
+    });
+    expect(await navigate('/projects/create', { organizationPermissions: [], projectRoles: {} })).toBe('/access-denied');
   });
 
   it('denies a Project Admin without an explicit creation grant', async () => {
-    expect(await navigate('/projects/create', { organizationPermissions: [] })).toBe('/access-denied');
+    expect(await navigate('/projects/create', { organizationRole: 'TEAM_MEMBER', organizationPermissions: [] })).toBe('/access-denied');
+  });
+
+  it('denies a Team Member with Project Admin membership even if a legacy creation grant is present', async () => {
+    expect(await navigate('/projects/create', { organizationRole: 'TEAM_MEMBER' })).toBe('/access-denied');
   });
 
   it('denies platform access to project creation even with both grants', async () => {
